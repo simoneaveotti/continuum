@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.2] - 2026-12-11
+
+### Fixed
+
+- CLI help now uses the terminal's default text color and bold emphasis, so
+  commands and options remain readable on light and dark backgrounds.
+
 ## [0.9.1] - 2026-09-30
 
 ### Fixed
@@ -21,4 +28,5 @@
   coverage from view tests, and moved path-containment tests to the filestore package.
 - Documented credential renewal and the consequences of preferred sync strategies.
 
+[0.9.2]: https://github.com/simoneaveotti/continuum/compare/v0.9.1...v0.9.2
 [0.9.1]: https://github.com/simoneaveotti/continuum/compare/v0.9.0...v0.9.1

@@ -667,11 +667,8 @@ func TestStyleUsageInline_HighlightsCommandsWhenEnabled(t *testing.T) {
 	defer func() { usageColorsEnabled = oldEnabled }()
 
 	got := styleUsageInline("run ctx init --force now")
-	if !strings.Contains(got, "\x1b[") {
-		t.Fatalf("expected ANSI styling, got %q", got)
-	}
-	if !strings.Contains(got, "ctx init") || !strings.Contains(got, "--force") {
-		t.Fatalf("expected command tokens to remain visible, got %q", got)
+	if want := "run ctx init \x1b[1m--force\x1b[0m now"; got != want {
+		t.Fatalf("styleUsageInline() = %q, want %q", got, want)
 	}
 }
 

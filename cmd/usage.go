@@ -12,18 +12,16 @@ import (
 var (
 	usageCommandPattern = regexp.MustCompile("(`[^`]+`|ctx\\s+[^\\s].*|--[A-Za-z0-9][A-Za-z0-9<>=,./:_|\\-\\[\\]]*)")
 	usageInlinePattern  = regexp.MustCompile("(`[^`]+`|--[A-Za-z0-9][A-Za-z0-9<>=,./:_|\\-\\[\\]]*)")
-	usageTitleStyle     = ansiStyle("1", "38;5;73")
-	usageSectionStyle   = ansiStyle("1", "38;5;110")
-	usageCommandStyle   = ansiStyle("38;5;221")
+	usageEmphasisStyle  = prompt.AnsiStyle("1")
 	usageResetStyle     = "\x1b[0m"
 	usageColorsEnabled  = defaultUsageColorsEnabled
 )
 
 func printUsage(verbose bool) {
-	fmt.Println(styleUsageTitle("Continuum"))
+	fmt.Println(styleUsageHeading("Continuum"))
 	fmt.Println("Context orchestration for AI-assisted development")
 	fmt.Println()
-	fmt.Println(styleUsageSection("Usage:"))
+	fmt.Println(styleUsageHeading("Usage:"))
 	fmt.Println("  " + styleUsageInline("ctx <command> [options]"))
 	fmt.Println()
 
@@ -154,7 +152,7 @@ func printUsage(verbose bool) {
 		{"ctx export --session --encrypt", "export an encrypted full-session archive"},
 	})
 
-	fmt.Println(styleUsageSection("Security note:"))
+	fmt.Println(styleUsageHeading("Security note:"))
 	fmt.Println("  Export encryption uses aes-gcm-v2 with Argon2id key derivation.")
 	fmt.Println("  Passphrases are read from stdin; interactive entry is safer than piping literals.")
 }
@@ -163,7 +161,7 @@ func printUsageSection(title string, rows [][2]string) {
 	if len(rows) == 0 {
 		return
 	}
-	fmt.Printf("%s\n", styleUsageSection(title+":"))
+	fmt.Printf("%s\n", styleUsageHeading(title+":"))
 	width := 0
 	for _, row := range rows {
 		if len(row[0]) > width {
@@ -176,18 +174,11 @@ func printUsageSection(title string, rows [][2]string) {
 	fmt.Println()
 }
 
-func styleUsageTitle(value string) string {
+func styleUsageHeading(value string) string {
 	if !usageColorsEnabled() {
 		return value
 	}
-	return usageTitleStyle + value + usageResetStyle
-}
-
-func styleUsageSection(value string) string {
-	if !usageColorsEnabled() {
-		return value
-	}
-	return usageSectionStyle + value + usageResetStyle
+	return usageEmphasisStyle + value + usageResetStyle
 }
 
 func styleUsageCommand(value string) string {
@@ -195,7 +186,7 @@ func styleUsageCommand(value string) string {
 		return value
 	}
 	return usageCommandPattern.ReplaceAllStringFunc(value, func(match string) string {
-		return usageCommandStyle + match + usageResetStyle
+		return usageEmphasisStyle + match + usageResetStyle
 	})
 }
 
@@ -204,7 +195,7 @@ func styleUsageInline(value string) string {
 		return value
 	}
 	return usageInlinePattern.ReplaceAllStringFunc(value, func(match string) string {
-		return usageCommandStyle + match + usageResetStyle
+		return usageEmphasisStyle + match + usageResetStyle
 	})
 }
 
@@ -216,10 +207,6 @@ func defaultUsageColorsEnabled() bool {
 		return false
 	}
 	return prompt.IsInteractiveOutput()
-}
-
-func ansiStyle(codes ...string) string {
-	return prompt.AnsiStyle(codes...)
 }
 
 func padUsageColumn(value string, width int) string {
