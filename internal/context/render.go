@@ -67,79 +67,14 @@ func BuildContextPackage(ctx *ContextData, task, project string) string {
 	// TASK SPECIFIC SECTIONS
 	if task != "" {
 		lines = append(lines, fmt.Sprintf("CURRENT FOCUS: %s", task))
-		snapshot := ctx.Snapshot
-		handoff := ctx.Handoff
-		snapshotName := ctx.SnapshotName
-
-		if ctx.TaskContexts != nil {
-			if taskCtx, ok := ctx.TaskContexts[task]; ok {
-				snapshot = taskCtx.Snapshot
-				handoff = taskCtx.Handoff
-				snapshotName = taskCtx.SnapshotName
-			}
-		}
-
-		if snapshot != "" || handoff != "" {
-			// OBJECTIVE
-			objective := parse.ExtractField(snapshot, "objective")
-			if objective == "" || objective == "..." {
-				objective = "not yet defined"
-			}
-			lines = append(lines, fmt.Sprintf("OBJECTIVE: %s", objective))
-
-			// CURRENT STATE
-			state := extractStateSimple(snapshot)
-			if state != "" {
-				lines = append(lines, fmt.Sprintf("CURRENT STATE: %s", state))
-			} else {
-				lines = append(lines, "CURRENT STATE: not yet defined")
-			}
-
-			// NEXT STEP
-			nextStep := parse.ExtractField(snapshot, "next step")
-			if nextStep == "" || nextStep == "..." {
-				nextStep = "not yet defined"
-			}
-			lines = append(lines, fmt.Sprintf("NEXT STEP: %s", nextStep))
-		} else {
-			lines = append(lines, "OBJECTIVE: not yet defined")
-			lines = append(lines, "CURRENT STATE: not yet defined")
-			lines = append(lines, "NEXT STEP: not yet defined")
-		}
-		lines = appendCollaboration(lines, task, project)
-		if snapshotName != "" {
-			lines = append(lines, fmt.Sprintf("source snapshot: %s", snapshotName))
-		}
+		taskCtx, _ := resolveFocus(ctx, task)
+		lines = appendFullTaskState(lines, resolveTaskState(taskCtx), task, project)
 	} else if ctx.TaskContexts != nil && len(ctx.TaskContexts) > 0 {
 		// If there is exactly one task, treat it as the implicit current focus.
-		if len(ctx.TaskContexts) == 1 {
-			for onlyTask, taskCtx := range ctx.TaskContexts {
-				lines = append(lines, fmt.Sprintf("CURRENT FOCUS: %s", onlyTask))
-
-				objective := parse.ExtractField(taskCtx.Snapshot, "objective")
-				if objective == "" || objective == "..." {
-					objective = "not yet defined"
-				}
-				lines = append(lines, fmt.Sprintf("OBJECTIVE: %s", objective))
-
-				state := extractStateSimple(taskCtx.Snapshot)
-				if state != "" {
-					lines = append(lines, fmt.Sprintf("CURRENT STATE: %s", state))
-				} else {
-					lines = append(lines, "CURRENT STATE: not yet defined")
-				}
-
-				nextStep := parse.ExtractField(taskCtx.Snapshot, "next step")
-				if nextStep == "" || nextStep == "..." {
-					nextStep = "not yet defined"
-				}
-				lines = append(lines, fmt.Sprintf("NEXT STEP: %s", nextStep))
-				lines = appendCollaboration(lines, onlyTask, project)
-				if taskCtx.SnapshotName != "" {
-					lines = append(lines, fmt.Sprintf("source snapshot: %s", taskCtx.SnapshotName))
-				}
-				return strings.Join(lines, "\n")
-			}
+		if taskCtx, onlyTask := resolveFocus(ctx, ""); onlyTask != "" {
+			lines = append(lines, fmt.Sprintf("CURRENT FOCUS: %s", onlyTask))
+			lines = appendFullTaskState(lines, resolveTaskState(taskCtx), onlyTask, project)
+			return strings.Join(lines, "\n")
 		}
 
 		// No specific task, show available tasks
@@ -171,7 +106,12 @@ func BuildContextPackage(ctx *ContextData, task, project string) string {
 }
 
 func BuildCompactContextPackage(ctx *ContextData, taskName, project string) string {
-	snapshot, handoff, snapshotName, focus := resolveFocus(ctx, taskName)
+	taskCtx, focus := resolveFocus(ctx, taskName)
+	st := resolveTaskState(taskCtx)
+	snapshot := ""
+	if taskCtx != nil {
+		snapshot = taskCtx.Snapshot
+	}
 	var lines []string
 
 	header := "PRJ:" + project
@@ -193,16 +133,26 @@ func BuildCompactContextPackage(ctx *ContextData, taskName, project string) stri
 	if len(ctx.Unsynced) > 0 {
 		appendCompactField("UNSYNCED", fmt.Sprintf("%d commit(s) pending upload", len(ctx.Unsynced)))
 	}
-	appendCompactField("OBJ", parse.ExtractField(snapshot, "objective"))
-	appendCompactField("STATE", extractStateSimple(snapshot))
-	appendCompactField("NEXT", parse.ExtractField(snapshot, "next step"))
-	appendCompactField("ISSUES", parse.ExtractField(snapshot, "active issues"))
-	appendCompactField("DECIDED", compactDecisions(snapshot, ctx.Project))
-	appendCompactField("LAST", parse.ExtractField(handoff, "what was done"))
+	appendCompactField("OBJ", st.Objective.Value)
+	appendCompactField("STATE", st.State.Value)
+	appendCompactField("NEXT", st.Next.Value)
+	appendCompactField("ISSUES", st.Issues.Value)
+	decided, decidedFromHandoff := compactDecisions(snapshot, st.HandoffDecision, ctx.Project)
+	appendCompactField("DECIDED", decided)
+	appendCompactField("LAST", st.Last)
 	if focus != "" {
 		appendCompactCollaboration(&lines, focus, project)
 	}
-	appendCompactField("SRC", snapshotName)
+	appendCompactField("SRC", st.SnapshotName)
+	fields := handoffLabels([]labelledField{
+		{"OBJ", st.Objective}, {"STATE", st.State}, {"NEXT", st.Next}, {"ISSUES", st.Issues},
+	})
+	if decidedFromHandoff {
+		fields = append(fields, "DECIDED")
+	}
+	if len(fields) > 0 {
+		lines = append(lines, fmt.Sprintf("FROM_HANDOFF:%s (%s)", strings.Join(fields, ","), st.HandoffName))
+	}
 
 	if len(lines) == 1 && focus != "" {
 		lines = append(lines, "STATE:no snapshot yet")
@@ -210,6 +160,34 @@ func BuildCompactContextPackage(ctx *ContextData, taskName, project string) stri
 	}
 
 	return strings.Join(lines, "\n")
+}
+
+// appendFullTaskState renders the resolved task fields for the full view,
+// labelling values that come from the handoff.
+func appendFullTaskState(lines []string, st taskState, task, project string) []string {
+	render := func(label string, f taskField) string {
+		switch {
+		case f.Value == "":
+			return label + ": not yet defined"
+		case f.FromHandoff:
+			return fmt.Sprintf("%s: %s (from handoff)", label, f.Value)
+		default:
+			return fmt.Sprintf("%s: %s", label, f.Value)
+		}
+	}
+	lines = append(lines,
+		render("OBJECTIVE", st.Objective),
+		render("CURRENT STATE", st.State),
+		render("NEXT STEP", st.Next),
+	)
+	lines = appendCollaboration(lines, task, project)
+	if st.SnapshotName != "" {
+		lines = append(lines, fmt.Sprintf("source snapshot: %s", st.SnapshotName))
+	}
+	if len(st.fullViewHandoffFields()) > 0 && st.HandoffName != "" {
+		lines = append(lines, fmt.Sprintf("source handoff: %s", st.HandoffName))
+	}
+	return lines
 }
 
 func compactTaskList(tasks map[string]*ContextData, limit int) string {
@@ -224,43 +202,49 @@ func compactTaskList(tasks map[string]*ContextData, limit int) string {
 	return strings.Join(names, " | ")
 }
 
-func resolveFocus(ctx *ContextData, taskName string) (snapshot, handoff, snapshotName, focus string) {
+// resolveFocus returns the task data to render and its name. A named task
+// falls back to the top-level data when it is not among TaskContexts; with no
+// name, a single active task becomes the implicit focus.
+func resolveFocus(ctx *ContextData, taskName string) (*ContextData, string) {
 	if taskName != "" {
-		focus = taskName
-		snapshot = ctx.Snapshot
-		handoff = ctx.Handoff
-		snapshotName = ctx.SnapshotName
-		if ctx.TaskContexts != nil {
-			if taskCtx, ok := ctx.TaskContexts[taskName]; ok {
-				snapshot = taskCtx.Snapshot
-				handoff = taskCtx.Handoff
-				snapshotName = taskCtx.SnapshotName
-			}
+		if taskCtx, ok := ctx.TaskContexts[taskName]; ok && taskCtx != nil {
+			return taskCtx, taskName
 		}
-		return snapshot, handoff, snapshotName, focus
+		return ctx, taskName
 	}
-	if ctx.TaskContexts != nil && len(ctx.TaskContexts) == 1 {
+	if len(ctx.TaskContexts) == 1 {
 		for onlyTask, taskCtx := range ctx.TaskContexts {
-			return taskCtx.Snapshot, taskCtx.Handoff, taskCtx.SnapshotName, onlyTask
+			return taskCtx, onlyTask
 		}
 	}
-	return "", "", "", ""
+	return nil, ""
 }
 
-func compactDecisions(snapshot, projectData string) string {
+// compactDecisions merges locked snapshot decisions, confirmed handoff
+// decisions (deduplicated, case-insensitive) and project constraints. It
+// reports whether the handoff contributed a decision.
+func compactDecisions(snapshot, handoffDecision, projectData string) (string, bool) {
 	var decisions []string
-	if value := cleanCompactValue(parse.ExtractField(snapshot, "locked decisions")); value != "" {
-		decisions = append(decisions, value)
-	}
-	for _, constraint := range extractConstraints(projectData) {
-		if value := cleanCompactValue(constraint); value != "" {
-			decisions = append(decisions, value)
+	seen := map[string]bool{}
+	add := func(value string) bool {
+		value = cleanCompactValue(value)
+		key := strings.ToLower(value)
+		if value == "" || seen[key] {
+			return false
 		}
+		seen[key] = true
+		decisions = append(decisions, value)
+		return true
+	}
+	add(parse.ExtractField(snapshot, "locked decisions"))
+	fromHandoff := add(handoffDecision)
+	for _, constraint := range extractConstraints(projectData) {
 		if len(decisions) >= 3 {
 			break
 		}
+		add(constraint)
 	}
-	return strings.Join(decisions, " | ")
+	return strings.Join(decisions, " | "), fromHandoff
 }
 
 func cleanCompactValue(value string) string {

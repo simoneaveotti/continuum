@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -47,19 +48,21 @@ func capturePrefix(captureType CaptureType) string {
 }
 
 func NewCaptureName(captureType CaptureType) string {
-	return fmt.Sprintf("%s%s.%s.md", capturePrefix(captureType), timestamp(), randHex6())
+	ts, id := artifactStamp()
+	return fmt.Sprintf("%s%s.%s.md", capturePrefix(captureType), ts, id)
 }
 
 // NewSnapshotName returns a unique snapshot filename.
-// Format: snapshot.20060102T150405Z.a3f2c1.md
+// Format: snapshot.20060102T150405Z.<9-digit ns><6 hex>.md
 func NewSnapshotName() string {
 	return NewCaptureName(StateCapture)
 }
 
 // NewHandoffName returns a unique handoff filename.
-// Format: handoff.20060102T150405Z.a3f2c1.md
+// Format: handoff.20060102T150405Z.<9-digit ns><6 hex>.md
 func NewHandoffName() string {
-	return fmt.Sprintf("handoff.%s.%s.md", timestamp(), randHex6())
+	ts, id := artifactStamp()
+	return fmt.Sprintf("handoff.%s.%s.md", ts, id)
 }
 
 // AtomicWrite writes content to path atomically via a temp file + rename.
@@ -165,8 +168,43 @@ func listFiles(dir, prefix string) ([]string, error) {
 	return names, nil
 }
 
-func timestamp() string {
-	return time.Now().UTC().Format("20060102T150405Z")
+var (
+	nameClockMu  sync.Mutex
+	lastNameTime time.Time
+)
+
+// artifactStamp returns the timestamp and id segments of a new artifact name.
+// The timestamp keeps its second resolution so existing parsers still work;
+// the id starts with the zero-padded nanoseconds within that second, so names
+// written in the same second sort in creation order. Writers on one storage
+// are serialized by the storage lock, and within a process the clock is
+// forced to advance, so consecutive names never tie.
+func artifactStamp() (timestamp, id string) {
+	nameClockMu.Lock()
+	now := time.Now().UTC()
+	if !now.After(lastNameTime) {
+		now = lastNameTime.Add(time.Nanosecond)
+	}
+	lastNameTime = now
+	nameClockMu.Unlock()
+	return now.Format("20060102T150405Z"), fmt.Sprintf("%09d%s", now.Nanosecond(), randHex6())
+}
+
+// SubSecondOrder returns the nanoseconds-within-second encoded at the start of
+// an artifact id. Legacy names (a 6-hex random id) report false.
+func SubSecondOrder(name string) (int, bool) {
+	parts := strings.Split(name, ".")
+	if len(parts) < 4 || len(parts[2]) <= 9 {
+		return 0, false
+	}
+	ns := 0
+	for _, c := range parts[2][:9] {
+		if c < '0' || c > '9' {
+			return 0, false
+		}
+		ns = ns*10 + int(c-'0')
+	}
+	return ns, true
 }
 
 func randHex6() string {

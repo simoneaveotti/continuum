@@ -17,6 +17,7 @@ type ContextData struct {
 	Snapshot     string
 	SnapshotName string // filename of the snapshot used, for source traceability
 	Handoff      string
+	HandoffName  string // filename of the handoff used, for ordering and traceability
 	Unsynced     []string
 	TaskContexts map[string]*ContextData
 }
@@ -133,10 +134,11 @@ func load(task, project string, pull bool) (*ContextData, error) {
 		}
 	}
 
-	var handoff string
-	if handoffPath, _, err := filestore.LatestHandoff(taskDir); err == nil && handoffPath != "" {
+	var handoff, handoffName string
+	if handoffPath, name, err := filestore.LatestHandoff(taskDir); err == nil && handoffPath != "" {
 		if data, err := readFile(handoffPath); err == nil {
 			handoff = data
+			handoffName = name
 		}
 	}
 
@@ -146,6 +148,7 @@ func load(task, project string, pull bool) (*ContextData, error) {
 		Snapshot:     snapshot,
 		SnapshotName: snapshotName,
 		Handoff:      handoff,
+		HandoffName:  handoffName,
 		Unsynced:     setup.UnsyncedCommits(),
 	}, nil
 }

@@ -325,7 +325,7 @@ events, `p` to filter projects, and `i` to inspect the selected event.
 │       ├── project.md
 │       └── tasks/
 │           └── my-task/
-│               ├── snapshot.20260102T150405Z.a3f2c1.md
+│               ├── snapshot.20260102T150405Z.123456789a3f2c1.md
 │               ├── snapshot.20260102T150432Z.b7c1e4.md
 │               └── handoff.20260102T150000Z.c5d2f1.md
 ├── templates/

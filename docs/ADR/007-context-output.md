@@ -186,8 +186,38 @@ Extract:
 
 ### Task Handoff
 Extract:
+- objective
 - what was done
 - current state at stop
+- decisions confirmed
+- risks / caveats, then unresolved questions
+- next recommended step
+
+### Snapshot and Handoff Precedence
+
+Every view (full, compact, implicit single-task focus) resolves `OBJECTIVE`,
+`CURRENT STATE` and `NEXT STEP` with one rule:
+
+- order the latest snapshot and the latest handoff by the UTC timestamp in their
+  filenames (`snapshot.<YYYYMMDDTHHMMSSZ>.<id>.md`, `handoff.<…>.md`), never by
+  filesystem modification time
+- for each field, the strictly newer artifact wins when it defines the field;
+  otherwise the other artifact fills it in
+- within the same second, the id segment decides: new names start it with the
+  zero-padded nanoseconds within that second (`<9 digits><6 hex>`), assigned
+  in write order because writers are serialized by the storage lock
+- when either name lacks that order (legacy 6-hex ids) or a timestamp cannot be
+  read, the snapshot stays authoritative and the handoff only fills fields it lacks
+- fields taken from the handoff keep their provenance: the full view suffixes
+  them with `(from handoff)` and adds `source handoff: <file>`; the compact view
+  adds `FROM_HANDOFF:<fields> (<file>)`
+- `LAST` / "what was done" always comes from the latest handoff
+- compact `ISSUES` follows the same rule; on the handoff side it reads
+  "Risks / Caveats", falling back to "Unresolved Questions"
+- compact `DECIDED` is not competed for: decisions accumulate, so the snapshot's
+  locked decisions and the handoff's "Decisions Confirmed" are merged
+  (case-insensitive deduplication) before project constraints
+- placeholder values (`...`, `none`, `not yet defined`) count as undefined
 
 ---
 
@@ -203,7 +233,7 @@ Extract:
 
 - Must read directly from the requested task snapshot/handoff
 - Must produce the same operational truth as the project-level view for that task
-- Must not degrade to `not yet defined` if the requested task already has snapshot data
+- Must not degrade to `not yet defined` if the requested task already has snapshot or handoff data
 
 The same task should not appear "defined" in one context view and "undefined" in another.
 

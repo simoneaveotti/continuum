@@ -3,6 +3,7 @@ package filestore
 import (
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -74,11 +75,11 @@ func TestValidateCaptureType(t *testing.T) {
 }
 
 func TestTimestamp_Format(t *testing.T) {
-	ts := timestamp()
+	ts, _ := artifactStamp()
 	// Should be parseable as UTC time in the expected layout
 	_, err := time.ParseInLocation("20060102T150405Z", ts, time.UTC)
 	if err != nil {
-		t.Errorf("timestamp() = %q, cannot parse: %v", ts, err)
+		t.Errorf("artifactStamp() timestamp = %q, cannot parse: %v", ts, err)
 	}
 }
 
@@ -249,5 +250,61 @@ func TestAllCapturesOfType_Sorted(t *testing.T) {
 	}
 	if !strings.Contains(paths[0], "080000") || !strings.Contains(paths[1], "120000") {
 		t.Fatalf("proposal paths not sorted: %v", paths)
+	}
+}
+
+// Captures written within the same second must still sort in creation order,
+// otherwise "latest" among them is chosen by a random suffix.
+func TestNewCaptureNamesSortInCreationOrderWithinASecond(t *testing.T) {
+	var names []string
+	for i := 0; i < 200; i++ {
+		names = append(names, NewSnapshotName())
+	}
+	if !sort.StringsAreSorted(names) {
+		t.Fatalf("names are not in creation order: %v", names)
+	}
+	for i := 1; i < len(names); i++ {
+		if names[i] == names[i-1] {
+			t.Fatalf("duplicate name %q", names[i])
+		}
+	}
+}
+
+func TestNewCaptureNameKeepsSecondTimestampSegment(t *testing.T) {
+	name := NewHandoffName()
+	parts := strings.Split(name, ".")
+	if len(parts) != 4 {
+		t.Fatalf("expected 4 dot-separated parts, got %q", name)
+	}
+	if _, err := time.Parse("20060102T150405Z", parts[1]); err != nil {
+		t.Fatalf("timestamp segment %q no longer parses: %v", parts[1], err)
+	}
+	if _, ok := SubSecondOrder(name); !ok {
+		t.Fatalf("id segment %q carries no sub-second order", parts[2])
+	}
+}
+
+func TestLatestSnapshotPicksLastWrittenInSameSecond(t *testing.T) {
+	dir := t.TempDir()
+	var last string
+	for i := 0; i < 5; i++ {
+		last = NewSnapshotName()
+		if err := os.WriteFile(filepath.Join(dir, last), []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, name, err := LatestSnapshot(dir)
+	if err != nil || name != last {
+		t.Fatalf("LatestSnapshot = %q, %v; want %q", name, err, last)
+	}
+}
+
+func TestSubSecondOrderLegacyIDs(t *testing.T) {
+	if _, ok := SubSecondOrder("snapshot.20260101T100000Z.a3f2c1.md"); ok {
+		t.Fatal("legacy 6-hex id must not report a sub-second order")
+	}
+	ns, ok := SubSecondOrder("snapshot.20260101T100000Z.000000042a3f2c1.md")
+	if !ok || ns != 42 {
+		t.Fatalf("SubSecondOrder = %d, %v; want 42, true", ns, ok)
 	}
 }

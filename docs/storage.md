@@ -100,3 +100,18 @@ chmod 700 ~/.ctx-private
 ```
 
 Agents working on sensitive storage should be bootstrapped with the correct `CONTINUUM_PATH` explicitly set in their environment or launcher.
+
+## Concurrent agents on one storage
+
+Every `ctx` command except `watch` and `init` takes an exclusive lock on the
+storage (`local/ctx.lock`), so operations never interleave. When the lock is
+busy, a command waits for it instead of failing, printing
+`Waiting for another Continuum operation on this storage to finish...` to stderr.
+
+- `CONTINUUM_LOCK_TIMEOUT` sets the maximum wait as a Go duration (default `10s`,
+  for example `30s`); `0` restores the old fail-fast behaviour.
+- The lock is an OS advisory lock: it is released automatically when a process
+  exits, including when it is killed.
+- The lock stays exclusive for reads too: `ctx context` may pull from the
+  remote, and git may refresh its index, so reads are not side-effect free.
+- Separate `CONTINUUM_PATH` instances have separate locks and never wait on each other.
