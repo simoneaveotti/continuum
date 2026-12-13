@@ -167,6 +167,10 @@ func BuildCompactContextPackage(ctx *ContextData, taskName, project string) stri
 func appendFullTaskState(lines []string, st taskState, task, project string) []string {
 	render := func(label string, f taskField) string {
 		switch {
+		case f.Cleared && f.FromHandoff:
+			return label + ": none (from handoff)"
+		case f.Cleared:
+			return label + ": none"
 		case f.Value == "":
 			return label + ": not yet defined"
 		case f.FromHandoff:
@@ -251,7 +255,7 @@ func cleanCompactValue(value string) string {
 	value = compactSummary(value)
 	lower := strings.ToLower(strings.TrimSpace(value))
 	switch lower {
-	case "", "...", "none", "not yet defined", "content provided":
+	case "", "...", "none", "[clear]", "not yet defined", "content provided":
 		return ""
 	default:
 		return value

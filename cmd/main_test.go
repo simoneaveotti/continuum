@@ -15,7 +15,7 @@ func TestCommandHandler(t *testing.T) {
 		"init", "capture", "context", "sync", "resume", "repair", "watch",
 		"search", "artifact", "resolve", "history", "timeline", "diff", "agent",
 		"export", "import", "handoff", "list", "task", "project", "snapshot",
-		"skill", "config",
+		"skill", "config", "portfolio",
 	}
 	for _, command := range known {
 		t.Run(command, func(t *testing.T) {
@@ -695,5 +695,19 @@ func TestStyleUsageInline_HighlightsFullChoiceFlag(t *testing.T) {
 	}
 	if prompt.VisibleWidth(got) != len("--status=<active|closed>") {
 		t.Fatalf("unexpected visible width for styled flag: %d", prompt.VisibleWidth(got))
+	}
+}
+
+func TestParsePortfolioArgs(t *testing.T) {
+	if compact, err := parsePortfolioArgs(nil); err != nil || compact {
+		t.Fatalf("parsePortfolioArgs(nil) = %v, %v", compact, err)
+	}
+	if compact, err := parsePortfolioArgs([]string{"--compact"}); err != nil || !compact {
+		t.Fatalf("parsePortfolioArgs(--compact) = %v, %v", compact, err)
+	}
+	for _, bad := range [][]string{{"--project=x"}, {"extra"}} {
+		if _, err := parsePortfolioArgs(bad); err == nil {
+			t.Fatalf("parsePortfolioArgs(%v) should fail", bad)
+		}
 	}
 }

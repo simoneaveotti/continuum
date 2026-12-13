@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.9.4] - 2026-12-13
+
+### Added
+
+- `ctx portfolio [--compact]`: a read-only summary of every project in the
+  storage. It lists open tasks, last activity, open proposals and requests and,
+  for a project with a single open task, its objective and next step. Projects
+  with open tasks come first by recent activity; idle projects are listed on
+  one line. The default output is a table; `--compact` prints one line per
+  project for agents. It reads local storage only; run `ctx sync` first to
+  include remote changes.
+
+### Fixed
+
+- A field set to `None` (or the explicit `[clear]` marker) in the newest
+  snapshot or handoff now clears it in `ctx context`. Since 0.9.3 the view fell
+  back to the older artifact, so a finished task could still show a stale next
+  step or open issue. `...` and `not yet defined` remain placeholders that let
+  the older artifact fill the field in.
+
 ## [0.9.3] - 2026-12-13
 
 ### Fixed
@@ -53,6 +73,7 @@
   coverage from view tests, and moved path-containment tests to the filestore package.
 - Documented credential renewal and the consequences of preferred sync strategies.
 
+[0.9.4]: https://github.com/simoneaveotti/continuum/compare/v0.9.3...v0.9.4
 [0.9.3]: https://github.com/simoneaveotti/continuum/compare/v0.9.2...v0.9.3
 [0.9.2]: https://github.com/simoneaveotti/continuum/compare/v0.9.1...v0.9.2
 [0.9.1]: https://github.com/simoneaveotti/continuum/compare/v0.9.0...v0.9.1

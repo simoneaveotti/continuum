@@ -16,6 +16,33 @@ const artifactTimeLayout = "20060102T150405Z"
 type taskField struct {
 	Value       string
 	FromHandoff bool
+	// Cleared means the winning artifact explicitly emptied the field
+	// ("None" or "[clear]"): Value is empty and older values do not apply.
+	Cleared bool
+}
+
+// fieldState classifies a raw field value.
+type fieldState int
+
+const (
+	fieldUndefined fieldState = iota // absent or a placeholder: fall back
+	fieldDefined                     // a real value
+	fieldCleared                     // explicitly emptied: no fall back
+)
+
+// classifyField trims a raw value and says how precedence must treat it.
+// Placeholders ("...", "not yet defined") are undefined; "None" and the
+// explicit "[clear]" marker clear the field. Templates only ever use "..."
+// as a placeholder, so a "None" is always written on purpose.
+func classifyField(value string) (string, fieldState) {
+	value = strings.TrimSpace(value)
+	switch strings.ToLower(value) {
+	case "", "...", "not yet defined":
+		return "", fieldUndefined
+	case "none", "[clear]":
+		return "", fieldCleared
+	}
+	return value, fieldDefined
 }
 
 // taskState is the single resolved view of a task used by every context
@@ -35,9 +62,16 @@ type taskState struct {
 
 // fullViewHandoffFields lists the full-view fields taken from the handoff.
 func (s taskState) fullViewHandoffFields() []string {
-	return handoffLabels([]labelledField{
+	var out []string
+	for _, f := range []labelledField{
 		{"OBJECTIVE", s.Objective}, {"CURRENT STATE", s.State}, {"NEXT STEP", s.Next},
-	})
+	} {
+		// The full view shows cleared fields too, so their provenance counts.
+		if f.field.FromHandoff && (f.field.Value != "" || f.field.Cleared) {
+			out = append(out, f.label)
+		}
+	}
+	return out
 }
 
 type labelledField struct {
@@ -99,42 +133,55 @@ func resolveTaskState(data *ContextData) taskState {
 		handoffNewer,
 	)
 	st.Last = parse.ExtractField(data.Handoff, "what was done")
-	st.HandoffDecision = definedValue(parse.ExtractField(data.Handoff, "decisions confirmed"))
+	st.HandoffDecision, _ = classifyField(parse.ExtractField(data.Handoff, "decisions confirmed"))
 	return st
 }
 
 // handoffIssues maps the handoff onto "active issues": risks and caveats
 // first, then unresolved questions, which are still things to settle before
 // proceeding.
+// handoffIssues maps the handoff onto "active issues": risks and caveats
+// first, then unresolved questions, which are still things to settle before
+// proceeding. Risks marked "None" let the questions through; if there are no
+// questions either, the field stays cleared.
 func handoffIssues(handoff string) string {
-	if risks := definedValue(parse.ExtractField(handoff, "risks")); risks != "" {
+	risks := parse.ExtractField(handoff, "risks")
+	questions := parse.ExtractField(handoff, "unresolved questions")
+	_, riskState := classifyField(risks)
+	_, questionState := classifyField(questions)
+	switch {
+	case riskState == fieldDefined:
+		return risks
+	case questionState != fieldUndefined:
+		return questions
+	default:
 		return risks
 	}
-	return parse.ExtractField(handoff, "unresolved questions")
 }
 
+// pickField applies the precedence rule to one field. The newer artifact
+// decides unless it leaves the field undefined; a cleared field blocks the
+// fall back to the older artifact.
 func pickField(fromSnapshot, fromHandoff string, handoffNewer bool) taskField {
-	fromSnapshot = definedValue(fromSnapshot)
-	fromHandoff = definedValue(fromHandoff)
+	snapValue, snapState := classifyField(fromSnapshot)
+	handValue, handState := classifyField(fromHandoff)
+
+	newer := taskField{Value: snapValue, Cleared: snapState == fieldCleared}
+	newerState := snapState
+	older := taskField{Value: handValue, Cleared: handState == fieldCleared, FromHandoff: true}
+	olderState := handState
+	if handoffNewer {
+		newer, older = older, newer
+		newerState, olderState = olderState, newerState
+	}
 	switch {
-	case handoffNewer && fromHandoff != "":
-		return taskField{Value: fromHandoff, FromHandoff: true}
-	case fromSnapshot != "":
-		return taskField{Value: fromSnapshot}
-	case fromHandoff != "":
-		return taskField{Value: fromHandoff, FromHandoff: true}
+	case newerState != fieldUndefined:
+		return newer
+	case olderState != fieldUndefined:
+		return older
 	default:
 		return taskField{}
 	}
-}
-
-func definedValue(value string) string {
-	value = strings.TrimSpace(value)
-	switch strings.ToLower(value) {
-	case "", "...", "none", "not yet defined":
-		return ""
-	}
-	return value
 }
 
 func handoffIsNewer(snapshotName, handoffName string) bool {

@@ -217,7 +217,17 @@ Every view (full, compact, implicit single-task focus) resolves `OBJECTIVE`,
 - compact `DECIDED` is not competed for: decisions accumulate, so the snapshot's
   locked decisions and the handoff's "Decisions Confirmed" are merged
   (case-insensitive deduplication) before project constraints
-- placeholder values (`...`, `none`, `not yet defined`) count as undefined
+- every field is in one of three states:
+  - undefined: absent, `...` or `not yet defined` (template placeholders); the
+    other artifact may fill it in
+  - defined: a real value
+  - cleared: `None` or `[clear]` (case-insensitive), written on purpose to say
+    the field is now empty; it wins like a defined value and blocks the fall
+    back to the older artifact. The full view prints `none` (with
+    `(from handoff)` when the handoff cleared it); the compact view and
+    `ctx portfolio` omit the field
+- for compact `ISSUES` on the handoff side, risks set to `None` let unresolved
+  questions through; with no questions the field stays cleared
 
 ---
 

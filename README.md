@@ -260,6 +260,7 @@ For export encryption, see [docs/encryption.md](docs/encryption.md).
 - `ctx resume [--verbose]`
 - `ctx context --project=<name>`
 - `ctx context <task> --project=<name>`
+- `ctx portfolio [--compact]` — read-only summary of every project: open tasks, last activity, open proposals/requests, and the objective when a project has a single open task (local storage only; run `ctx sync` first for remote changes)
 - `ctx capture <task> --project=<name>`
 - `ctx capture <task> --project=<name> --type=state|proposal|request|response|decision`
 - `ctx capture <task> --project=<name> --type=decision --resolves=<filename>`
