@@ -13,6 +13,7 @@ import (
 	"continuum/internal/parse"
 	"continuum/internal/prompt"
 	"continuum/internal/setup"
+	"continuum/internal/termsafe"
 )
 
 type milestone struct {
@@ -306,6 +307,11 @@ func historyHeader(kind, projectFilter, taskFilter string, since time.Duration, 
 }
 
 func renderMilestone(index int, item milestone) []string {
+	// Milestone text comes from snapshot and handoff files, which may arrive
+	// from a shared remote: strip terminal controls before adding our styling.
+	for _, field := range []*string{&item.Timestamp, &item.Project, &item.Task, &item.Kind, &item.Title, &item.State, &item.Next, &item.Source} {
+		*field = termsafe.Clean(*field)
+	}
 	title := fmt.Sprintf("%s [%s] %s", styleIndex(fmt.Sprintf("%d.", index)), shortHistoryTS(item.Timestamp), styleTarget(item.Project+"/"+item.Task))
 	body := firstNonEmpty(item.Title, item.Kind)
 	lines := []string{title, "   " + body}

@@ -85,3 +85,26 @@ func TestVisibleWidth_IgnoresANSI(t *testing.T) {
 		t.Fatalf("visibleWidth() = %d, want 5", got)
 	}
 }
+
+func TestRenderMilestoneStripsTerminalControls(t *testing.T) {
+	t.Setenv("NO_COLOR", "1")
+	item := milestone{
+		Timestamp: "2026-03-28T10:00:00Z",
+		Project:   "continuum",
+		Task:      "history-command",
+		Title:     "Title\x1b]0;PWNED\x07",
+		Kind:      "snapshot",
+		State:     "\x1b[2JState",
+		Next:      "Next\r‮",
+		Source:    "snapshot.20260328T100000Z.abc123.md\x1b[31m",
+	}
+	joined := strings.Join(renderMilestone(1, item), "\n")
+	if strings.ContainsAny(joined, "\x1b\x07\r‮") {
+		t.Fatalf("control characters reached the output: %q", joined)
+	}
+	for _, needle := range []string{"Title", "State: State", "Next: Next", "Source: snapshot.20260328T100000Z.abc123.md"} {
+		if !strings.Contains(joined, needle) {
+			t.Fatalf("missing %q in %q", needle, joined)
+		}
+	}
+}

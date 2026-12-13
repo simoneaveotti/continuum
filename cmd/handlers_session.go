@@ -65,7 +65,7 @@ func handleContext(args []string) {
 		}
 	}
 
-	fmt.Println(output)
+	printlnSafe(output)
 }
 
 func handleSync(args []string) {

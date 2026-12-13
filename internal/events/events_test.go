@@ -222,3 +222,40 @@ func TestActivityPathUsesEnv(t *testing.T) {
 		t.Errorf("ActivityPath() = %q, want %q", path, expected)
 	}
 }
+
+// The activity log can arrive from a shared remote, so every string field is
+// cleaned of terminal control sequences when read.
+func TestReadSanitizesEventFields(t *testing.T) {
+	setupTempDir(t)
+	line := `{"timestamp":"2026-12-13T10:00:00Z\u001b[2J","agent":"a\u001b]0;PWNED\u0007","host":"h\r","project":"p‮","task":"t","type":"capture","status":"ok","detail":"\u001b[31mred\u001b[0m","file":"f\u0000"}` + "\n"
+	if err := os.MkdirAll(filepath.Dir(ActivityPath()), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(ActivityPath(), []byte(line), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	check := func(source string, items []Event) {
+		t.Helper()
+		if len(items) != 1 {
+			t.Fatalf("%s: got %d events", source, len(items))
+		}
+		got := items[0]
+		want := Event{Timestamp: "2026-12-13T10:00:00Z", Agent: "a", Host: "h", Project: "p", Task: "t", Type: "capture", Status: "ok", Detail: "red", File: "f"}
+		if got != want {
+			t.Fatalf("%s: got %+v, want %+v", source, got, want)
+		}
+	}
+
+	tail, _, err := ReadTail(10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check("ReadTail", tail)
+
+	fromOffset, _, err := ReadFromOffset(0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check("ReadFromOffset", fromOffset)
+}

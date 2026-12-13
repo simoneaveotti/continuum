@@ -46,7 +46,7 @@ func handleArtifact(args []string) {
 			return
 		}
 		for _, artifact := range artifacts {
-			fmt.Printf("%s [%s]\n", artifact.Name, artifact.Type)
+			printfSafe("%s [%s]\n", artifact.Name, artifact.Type)
 		}
 	case "show":
 		taskName, project, filename := parseArtifactFileArgs(args[1:])
@@ -55,7 +55,7 @@ func handleArtifact(args []string) {
 		if err != nil {
 			die(err)
 		}
-		fmt.Print(content)
+		printSafe(content)
 	default:
 		fmt.Fprintln(os.Stderr, "Unknown artifact subcommand:", args[0])
 		dieUsage(artifactListUsage, artifactShowUsage)
@@ -123,7 +123,7 @@ func handleDiff(args []string) {
 	if err != nil {
 		die(err)
 	}
-	fmt.Print(output)
+	printSafe(output)
 }
 
 func handleHandoff(args []string) {

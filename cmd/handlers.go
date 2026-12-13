@@ -83,8 +83,8 @@ func handleSearch(args []string) {
 	}
 
 	for _, result := range results {
-		fmt.Printf("%s/%s %s:%d [%s]\n", result.Project, result.Task, result.File, result.Line, result.Kind)
-		fmt.Printf("  %s\n", result.Text)
+		printfSafe("%s/%s %s:%d [%s]\n", result.Project, result.Task, result.File, result.Line, result.Kind)
+		printfSafe("  %s\n", result.Text)
 	}
 }
 

@@ -711,3 +711,11 @@ func TestParsePortfolioArgs(t *testing.T) {
 		}
 	}
 }
+
+func TestWriteSafeStripsTerminalControls(t *testing.T) {
+	var b strings.Builder
+	writeSafe(&b, "OBJ:\x1b]0;PWNED\x07Export\x1b[31m CSV\r\n")
+	if got := b.String(); got != "OBJ:Export CSV\n" {
+		t.Fatalf("writeSafe wrote %q", got)
+	}
+}

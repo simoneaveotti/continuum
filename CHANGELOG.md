@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.9.5] - 2026-12-13
+
+### Security
+
+- Text read from Continuum storage is now stripped of terminal control
+  sequences before it is printed. Snapshots, handoffs, collaboration artifacts
+  and the activity log can arrive from other agents or machines through a
+  shared remote; until now escape sequences in them reached the terminal and
+  could retitle the window, forge hyperlinks, move the cursor or hide text, and
+  Unicode bidirectional overrides could reorder what was shown. This affects
+  `ctx context`, `ctx portfolio`, `ctx search`, `ctx artifact list/show`,
+  `ctx diff`, `ctx history`, `ctx timeline` and `ctx watch`. Newlines, tabs,
+  non-Latin text and emoji are kept; Continuum's own colours are unchanged.
+
 ## [0.9.4] - 2026-12-13
 
 ### Added
@@ -73,6 +87,7 @@
   coverage from view tests, and moved path-containment tests to the filestore package.
 - Documented credential renewal and the consequences of preferred sync strategies.
 
+[0.9.5]: https://github.com/simoneaveotti/continuum/compare/v0.9.4...v0.9.5
 [0.9.4]: https://github.com/simoneaveotti/continuum/compare/v0.9.3...v0.9.4
 [0.9.3]: https://github.com/simoneaveotti/continuum/compare/v0.9.2...v0.9.3
 [0.9.2]: https://github.com/simoneaveotti/continuum/compare/v0.9.1...v0.9.2

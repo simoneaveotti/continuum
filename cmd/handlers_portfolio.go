@@ -2,7 +2,6 @@ package main
 
 import (
 	"errors"
-	"fmt"
 
 	"continuum/internal/portfolio"
 )
@@ -30,8 +29,8 @@ func handlePortfolio(args []string) {
 		die(err)
 	}
 	if compact {
-		fmt.Println(portfolio.RenderCompact(p))
+		printlnSafe(portfolio.RenderCompact(p))
 		return
 	}
-	fmt.Println(portfolio.Render(p))
+	printlnSafe(portfolio.Render(p))
 }

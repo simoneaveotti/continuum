@@ -13,6 +13,7 @@ import (
 
 	"continuum/internal/identity"
 	"continuum/internal/storagepath"
+	"continuum/internal/termsafe"
 )
 
 const activityRelPath = "events/activity.ndjson"
@@ -27,6 +28,16 @@ type Event struct {
 	Status    string `json:"status"`
 	Detail    string `json:"detail,omitempty"`
 	File      string `json:"file,omitempty"`
+}
+
+// sanitized returns the event with every string field cleaned of terminal
+// control sequences: the activity log can arrive from a shared remote and is
+// shown by `ctx timeline` and `ctx watch`.
+func (e Event) sanitized() Event {
+	for _, field := range []*string{&e.Timestamp, &e.Agent, &e.Host, &e.Project, &e.Task, &e.Type, &e.Status, &e.Detail, &e.File} {
+		*field = termsafe.Clean(*field)
+	}
+	return e
 }
 
 func Append(project, task, eventType, status, detail string) error {
@@ -151,7 +162,7 @@ func ReadTail(limit int) ([]Event, int64, error) {
 		}
 		var item Event
 		if uerr := json.Unmarshal([]byte(line), &item); uerr == nil {
-			items = append(items, item)
+			items = append(items, item.sanitized())
 		}
 	}
 	return items, size, nil
@@ -219,7 +230,7 @@ func ReadFromOffset(offset int64) ([]Event, int64, error) {
 			if line != "" {
 				var item Event
 				if uerr := json.Unmarshal([]byte(line), &item); uerr == nil {
-					items = append(items, item)
+					items = append(items, item.sanitized())
 				}
 			}
 		}
